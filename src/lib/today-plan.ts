@@ -118,3 +118,42 @@ export function toggleDone(projects: any[], projectId: string, taskId: string): 
     completedAt: !t.isCompleted ? new Date().toISOString() : undefined,
   }));
 }
+
+/** Life buckets on the Goals page (same order as there). */
+export const PLAN_BUCKETS = ['Health', 'Income', 'Career', 'Wealth', 'Family', 'Lifestyle', 'Learning', 'Admin', 'Mental'];
+
+/**
+ * Adds a new task straight onto today's plan, either in an existing project
+ * or in a new project created on the spot (status in-progress, so the Pulse
+ * doesn't flag it as a not-started project).
+ */
+export function addPlannedTask(
+  projects: any[],
+  task: { title: string; dueDate?: string },
+  target: { projectId: string } | { newProject: { title: string; bucketId: string; dueDate: string } },
+): void {
+  const newTask = {
+    id: crypto.randomUUID(),
+    title: task.title,
+    isCompleted: false,
+    dueDate: task.dueDate || undefined,
+    plannedFor: localDateStr(),
+  };
+  const current = freshProjects(projects);
+  let next: any[];
+  if ('projectId' in target) {
+    next = current.map(p => (p.id !== target.projectId ? p : { ...p, tasks: [...(p.tasks || []), newTask] }));
+  } else {
+    next = [...current, {
+      id: crypto.randomUUID(),
+      bucketId: target.newProject.bucketId,
+      title: target.newProject.title,
+      dueDate: target.newProject.dueDate,
+      priority: 'normal',
+      status: 'in-progress',
+      createdAt: new Date().toISOString(),
+      tasks: [newTask],
+    }];
+  }
+  setSyncedItem(SYNC_KEYS.GOALS_PROJECTS, JSON.stringify(next));
+}

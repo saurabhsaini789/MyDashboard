@@ -8,7 +8,7 @@ import type { SystemPulseData } from '@/lib/pulse-logic';
 import { SYNC_KEYS } from '@/lib/sync-keys';
 import { useStorageSubscription } from '@/hooks/useStorageSubscription';
 import { localDateStr } from '@/lib/content-system';
-import { REASON_LABEL, setPlanned, suggestions, todaysPlan, toggleDone, type PlanTask, type Suggestion, type SuggestReason } from '@/lib/today-plan';
+import { addPlannedTask, PLAN_BUCKETS, REASON_LABEL, setPlanned, suggestions, todaysPlan, toggleDone, type PlanTask, type Suggestion, type SuggestReason } from '@/lib/today-plan';
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAY_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -77,6 +77,7 @@ function PlanRow({ task, today, projects }: { task: PlanTask; today: string; pro
 
 function Picker({ projects, today, onClose }: { projects: any[]; today: string; onClose: () => void }) {
   const [expanded, setExpanded] = useState<Set<SuggestReason>>(new Set());
+  const [creating, setCreating] = useState(false);
   const toggleGroup = (r: SuggestReason) => setExpanded(prev => { const n = new Set(prev); if (n.has(r)) n.delete(r); else n.add(r); return n; });
   const plan = todaysPlan(projects, today);
   const list = suggestions(projects, today);
@@ -105,6 +106,15 @@ function Picker({ projects, today, onClose }: { projects: any[]; today: string; 
         </div>
 
         <div className="custom-scrollbar flex-1 overflow-y-auto px-7 py-5">
+          {creating ? (
+            <NewTaskForm projects={projects} today={today} onDone={() => setCreating(false)} />
+          ) : (
+            <button type="button" onClick={() => setCreating(true)} className="mb-6 flex w-full items-center gap-2 rounded-xl border border-dashed border-zinc-300 px-3 py-2.5 text-sm font-semibold text-teal-600 hover:border-teal-400 hover:bg-teal-50/50 dark:border-zinc-700 dark:text-teal-400 dark:hover:bg-teal-500/5">
+              <Plus size={15} /> New task
+              <span className="font-normal text-zinc-400">— add one that isn&apos;t in a project yet</span>
+            </button>
+          )}
+
           {plan.length > 0 && (
             <section className="mb-6">
               <Label>On today&apos;s plan</Label>
@@ -144,6 +154,93 @@ function Picker({ projects, today, onClose }: { projects: any[]; today: string; 
         </div>
       </div>
     </div>
+  );
+}
+
+const NEW_PROJECT = '__new__';
+const field = 'w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-teal-500/40 dark:border-zinc-700 dark:bg-zinc-950';
+const fieldLabel = 'mb-1 block text-[11px] font-semibold uppercase tracking-wide text-zinc-400';
+
+function endOfMonth(today: string): string {
+  const d = new Date(today + 'T00:00:00');
+  return localDateStr(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+}
+
+/** Writes a brand-new task onto today's plan, in an existing project or one made on the spot. */
+function NewTaskForm({ projects, today, onDone }: { projects: any[]; today: string; onDone: () => void }) {
+  const [title, setTitle] = useState('');
+  const [due, setDue] = useState('');
+  const [bucket, setBucket] = useState('Admin');
+  const openIn = (b: string) => projects.filter(p => p.bucketId === b && !p.isCompleted && p.status !== 'completed');
+  const [projectId, setProjectId] = useState<string>(() => openIn('Admin')[0]?.id || NEW_PROJECT);
+  const [projectTitle, setProjectTitle] = useState('');
+  const [projectDue, setProjectDue] = useState(endOfMonth(today));
+  const [error, setError] = useState('');
+  const options = openIn(bucket);
+  const isNew = projectId === NEW_PROJECT;
+
+  const pickBucket = (b: string) => {
+    setBucket(b);
+    setProjectId(openIn(b)[0]?.id || NEW_PROJECT);
+    setError('');
+  };
+
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) { setError('Write the task first'); return; }
+    if (isNew && !projectTitle.trim()) { setError('Name the new project'); return; }
+    if (isNew && !projectDue) { setError('Give the new project a due date'); return; }
+    addPlannedTask(
+      projects,
+      { title: title.trim(), dueDate: due || undefined },
+      isNew ? { newProject: { title: projectTitle.trim(), bucketId: bucket, dueDate: projectDue } } : { projectId },
+    );
+    onDone();
+  };
+
+  return (
+    <form onSubmit={save} className="mb-6 space-y-3 rounded-2xl border border-teal-200 bg-teal-50/40 p-4 dark:border-teal-500/30 dark:bg-teal-500/5">
+      <div>
+        <label className={fieldLabel} htmlFor="plan-new-task">New task</label>
+        <input id="plan-new-task" autoFocus value={title} onChange={e => { setTitle(e.target.value); setError(''); }} placeholder="What needs doing?" className={field} />
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <label className="block">
+          <span className={fieldLabel}>Bucket</span>
+          <select value={bucket} onChange={e => pickBucket(e.target.value)} className={field}>
+            {PLAN_BUCKETS.map(b => <option key={b} value={b}>{b}</option>)}
+          </select>
+        </label>
+        <label className="block">
+          <span className={fieldLabel}>Project</span>
+          <select value={projectId} onChange={e => { setProjectId(e.target.value); setError(''); }} className={field}>
+            {options.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
+            <option value={NEW_PROJECT}>+ New project…</option>
+          </select>
+        </label>
+        <label className="block">
+          <span className={fieldLabel}>Task due (optional)</span>
+          <input type="date" value={due} onChange={e => setDue(e.target.value)} className={field} />
+        </label>
+      </div>
+      {isNew && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label className="block sm:col-span-2">
+            <span className={fieldLabel}>New project in {bucket}</span>
+            <input value={projectTitle} onChange={e => { setProjectTitle(e.target.value); setError(''); }} placeholder="Project name" className={field} />
+          </label>
+          <label className="block">
+            <span className={fieldLabel}>Project due</span>
+            <input type="date" value={projectDue} onChange={e => setProjectDue(e.target.value)} className={field} />
+          </label>
+        </div>
+      )}
+      <div className="flex items-center justify-end gap-2">
+        {error && <span className="mr-auto text-xs font-semibold text-rose-600 dark:text-rose-400">{error}</span>}
+        <button type="button" onClick={onDone} className="rounded-xl px-3 py-2 text-sm font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">Cancel</button>
+        <button type="submit" className="rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-teal-700">Add to today</button>
+      </div>
+    </form>
   );
 }
 

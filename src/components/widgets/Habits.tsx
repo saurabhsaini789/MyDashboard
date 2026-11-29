@@ -5,7 +5,7 @@ import { setSyncedItem } from '@/lib/storage';
 import { Modal } from '../ui/Modal';
 import { DynamicForm } from '../ui/DynamicForm';
 import { Text } from '../ui/Text';
-import { Baby, Flame, Zap, Sunrise, Sun, Moon, Sparkles, Pencil } from 'lucide-react';
+import { Baby, Flame, Zap, Sunrise, Sun, Moon, Sparkles, Pencil, X } from 'lucide-react';
 import { useStorageSubscription } from '@/hooks/useStorageSubscription';
 import { HabitDetailPanel } from './HabitDetailPanel';
 
@@ -29,6 +29,30 @@ const PERIOD_META: Record<HabitPeriod, { icon: React.ElementType; color: string 
   Midday: { icon: Sun, color: 'text-orange-500 bg-orange-50 dark:bg-orange-900/20' },
   Evening: { icon: Moon, color: 'text-indigo-500 bg-indigo-50 dark:bg-indigo-900/20' },
   Anytime: { icon: Sparkles, color: 'text-zinc-400 bg-zinc-100 dark:bg-zinc-800' },
+};
+
+/**
+ * Turns blank days red for every daily habit in one month, from day 1 up to `lastIdx` (inclusive).
+ * Green and red days are left as they are. Habits with a monthly target are skipped,
+ * since a blank day isn't a miss for them.
+ */
+const fillMissed = (habits: Habit[], monthKey: string, daysInMonth: number, lastIdx: number) => {
+  let cells = 0;
+  let habitsTouched = 0;
+  const next = habits.map(h => {
+    const inScope = !h.monthScope || h.monthScope.length === 0 || h.monthScope.includes(monthKey);
+    if (!inScope || (h.monthlyTarget && h.monthlyTarget > 0)) return h;
+    const days: HabitStatus[] = h.records?.[monthKey] ? [...h.records[monthKey]] : Array(daysInMonth).fill('none');
+    let changed = 0;
+    for (let i = 0; i <= lastIdx; i++) {
+      if (!days[i] || days[i] === 'none') { days[i] = 'missed'; changed++; }
+    }
+    if (!changed) return h;
+    cells += changed;
+    habitsTouched++;
+    return { ...h, records: { ...h.records, [monthKey]: days } };
+  });
+  return { next, cells, habitsTouched };
 };
 
 const getHabitPeriod = (h: Habit): HabitPeriod =>
@@ -282,7 +306,10 @@ export function Habits() {
   const [editPeriod, setEditPeriod] = useState<HabitPeriod>('Anytime');
   const [selectedScope, setSelectedScope] = useState<'this-month' | 'next-1' | 'next-2' | 'next-3' | 'next-6' | 'this-year' | 'all'>('this-month');
   const [isFillTodayConfirm, setIsFillTodayConfirm] = useState(false);
-  
+  const [isMissConfirm, setIsMissConfirm] = useState(false);
+  const [missIncludeToday, setMissIncludeToday] = useState(false);
+  const [missUndo, setMissUndo] = useState<{ before: Habit[]; cells: number } | null>(null);
+
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const currentYear = currentDate.getFullYear();
@@ -430,6 +457,28 @@ export function Habits() {
     setIsFillTodayConfirm(false);
   }, []);
 
+  // "Mark rest missed": this month up to yesterday (or today), or all of a past month. Never future days.
+  const isPastMonth = currentYear < realToday.getFullYear() || (currentYear === realToday.getFullYear() && currentMonth < realToday.getMonth());
+  const missLastIdx = isPastMonth ? daysInMonth - 1 : isCurrentViewRealTodayMonth ? (missIncludeToday ? todayDateIndex : todayDateIndex - 1) : -1;
+  const missPreview = useMemo(
+    () => (missLastIdx >= 0 ? fillMissed(localHabits, monthKey, daysInMonth, missLastIdx) : { next: localHabits, cells: 0, habitsTouched: 0 }),
+    [localHabits, monthKey, daysInMonth, missLastIdx]
+  );
+  const skippedTargetHabits = visibleHabits.filter(h => h.monthlyTarget && h.monthlyTarget > 0).length;
+
+  const handleMarkMissed = () => {
+    if (!missPreview.cells) { setIsMissConfirm(false); return; }
+    setMissUndo({ before: localHabits, cells: missPreview.cells });
+    setLocalHabits(missPreview.next);
+    setIsMissConfirm(false);
+  };
+
+  useEffect(() => {
+    if (!missUndo) return;
+    const t = setTimeout(() => setMissUndo(null), 10000);
+    return () => clearTimeout(t);
+  }, [missUndo]);
+
   const datesOfMonth = Array.from({ length: daysInMonth }, (_, i) => ({
     date: i + 1,
     dayName: new Date(currentYear, currentMonth, i + 1).toLocaleDateString('en-US', { weekday: 'short' }),
@@ -503,9 +552,10 @@ export function Habits() {
             {years.map(y => <option key={y} value={y}>{y}</option>)}
           </select>
         </div>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap justify-center gap-3">
           <button onClick={() => setIsAddingHabit(true)} className="bg-teal-500 text-white px-6 py-2.5 rounded-xl transition-all hover:scale-105">+ Add Habit</button>
           {isCurrentViewRealTodayMonth && <button onClick={() => setIsFillTodayConfirm(true)} className="bg-amber-500 text-white px-5 py-2.5 rounded-xl transition-all hover:scale-105"><Zap className="w-4 h-4 inline mr-2" />Today Done</button>}
+          {(isCurrentViewRealTodayMonth || isPastMonth) && <button onClick={() => { setMissIncludeToday(false); setIsMissConfirm(true); }} className="bg-rose-500 text-white px-5 py-2.5 rounded-xl transition-all hover:scale-105"><X className="w-4 h-4 inline mr-2" />Mark Rest Missed</button>}
         </div>
       </div>
 
@@ -641,6 +691,34 @@ export function Habits() {
 
       {habitToDelete && <Modal isOpen={true} onClose={()=>setHabitToDelete(null)} title="Delete Habit" onSubmit={handleDeleteHabit} submitText="Confirm Delete"><p>Delete <b>{habitToDelete.name}</b>?</p></Modal>}
       {isFillTodayConfirm && <Modal isOpen={true} onClose={()=>setIsFillTodayConfirm(false)} title="Fill Today" onSubmit={handleFillToday} submitText="Mark Done"><p>Mark all active habits as <b>done</b> for today?</p></Modal>}
+      {isMissConfirm && (
+        <Modal isOpen={true} onClose={() => setIsMissConfirm(false)} title="Mark Rest Missed" onSubmit={handleMarkMissed} submitText={missPreview.cells ? `Mark ${missPreview.cells} Missed` : 'Nothing to mark'} accentColor="rose" isSubmitDisabled={!missPreview.cells}>
+          <div className="normal-case font-normal space-y-4 text-sm text-zinc-600 dark:text-zinc-300">
+            {isCurrentViewRealTodayMonth && (
+              <div className="flex rounded-xl bg-zinc-100 dark:bg-zinc-800 p-1">
+                {([[false, 'Up to yesterday'], [true, 'Include today']] as const).map(([v, t]) => (
+                  <button key={t} type="button" onClick={() => setMissIncludeToday(v)} aria-pressed={missIncludeToday === v}
+                    className={`flex-1 px-3 py-2 rounded-lg text-xs font-semibold ${missIncludeToday === v ? 'bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-sm' : 'text-zinc-500'}`}>
+                    {t}
+                  </button>
+                ))}
+              </div>
+            )}
+            <p>
+              {missPreview.cells
+                ? <>Turn <b className="text-rose-600 dark:text-rose-400">{missPreview.cells} blank {missPreview.cells === 1 ? 'box' : 'boxes'}</b> across {missPreview.habitsTouched} {missPreview.habitsTouched === 1 ? 'habit' : 'habits'} red, from the 1st {isPastMonth ? `to the end of ${months[currentMonth]}` : missIncludeToday ? 'to today' : 'to yesterday'}.</>
+                : <>No blank days left {isPastMonth ? `in ${months[currentMonth]}` : missIncludeToday ? 'up to today' : 'up to yesterday'}.</>}
+            </p>
+            <p className="text-xs text-zinc-400">Green ticks stay as they are.{skippedTargetHabits > 0 && <> {skippedTargetHabits} {skippedTargetHabits === 1 ? 'habit' : 'habits'} with a monthly target {skippedTargetHabits === 1 ? 'is' : 'are'} skipped.</>}</p>
+          </div>
+        </Modal>
+      )}
+      {missUndo && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-4 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 pl-5 pr-2 py-2 rounded-2xl shadow-lg normal-case">
+          <span className="text-sm font-medium">{missUndo.cells} marked missed</span>
+          <button onClick={() => { setLocalHabits(missUndo.before); setMissUndo(null); }} className="px-3 py-1.5 rounded-xl text-sm font-bold text-rose-300 dark:text-rose-600 hover:bg-white/10 dark:hover:bg-zinc-900/10">Undo</button>
+        </div>
+      )}
 
       <HabitDetailPanel
         habit={selectedHabit}
