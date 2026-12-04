@@ -106,6 +106,9 @@ export function Goals({ view, setView }: GoalsProps) {
                           <div className="flex flex-col gap-1 flex-1 min-w-0">
                             <span className={`text-xs uppercase font-semibold opacity-80 ${priority.text}`}>
                               {priority.label}
+                              {priority.reason && (
+                                <span className="normal-case"> ·{priority.reason}</span>
+                              )}
                             </span>
                             <h4 className="font-semibold text-[17px] leading-tight break-words flex items-center gap-2">
                               {project.title}

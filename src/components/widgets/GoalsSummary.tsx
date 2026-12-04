@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { useStorageSubscription } from "@/hooks/useStorageSubscription";
 import { SYNC_KEYS } from "@/lib/sync-keys";
+import { getOverdueTaskInfo } from "./ProjectModal";
 
 export type TimeFilter = '1 Day' | '7 Days' | '1 Month' | '6 Months' | '1 Year' | 'Custom Month';
 
@@ -67,16 +68,14 @@ export function GoalsSummary({ filter, selectedMonth, selectedYear }: GoalsSumma
 
           if (!p.isCompleted && p.status !== 'completed') {
             activeP++;
+            // Count open tasks by their own due date, same rule as the project cards.
+            // On-hold projects are skipped, matching their grey card.
+            if (p.status !== 'on-hold' && Array.isArray(p.tasks)) {
+              overdueT += getOverdueTaskInfo(p.tasks, today).count;
+            }
             if (p.dueDate) {
               const pDate = new Date(p.dueDate + 'T00:00:00');
               pDate.setHours(0, 0, 0, 0);
-              if (pDate < today) {
-                if (p.tasks && Array.isArray(p.tasks)) {
-                  p.tasks.forEach((t: any) => {
-                    if (!t.isCompleted) overdueT++;
-                  });
-                }
-              }
               if (pDate >= today && pDate <= sevenDaysFromNow) {
                 nearDeadlineP++;
               }
