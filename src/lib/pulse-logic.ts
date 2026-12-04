@@ -462,12 +462,10 @@ export function calculateSystemPulse(data: PulseDataDependencies): SystemPulseDa
     });
   });
 
-  // Finance staleness — DAILY normally, CRITICAL on weekends
-  if (financeIsStale) {
-    const financeTier: PriorityTier = isWeekend ? 'CRITICAL' : 'DAILY';
-    const financeLabel = isWeekend
-      ? 'Weekend check — review your finances & expenses'
-      : 'Review finances — no entries in 5+ days';
+  // Finance staleness — shown on Sundays only (when stale), as a DAILY item
+  if (financeIsStale && dayOfWeek === 0) {
+    const financeTier: PriorityTier = 'DAILY';
+    const financeLabel = 'Sunday check — review your finances & expenses';
     actions.push({
       id: 'finance-stale',
       tier: financeTier,
