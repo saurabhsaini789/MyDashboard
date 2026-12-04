@@ -231,6 +231,7 @@ import {
  UNGROUPED_ID, GROUPING_PROMPT_MIN_TASKS, type TaskSection,
  hasGroups, buildSections, validateGroupName, cleanOrphanGroupRefs,
  addGroup, renameGroup, deleteGroup, setGroupCollapsed, moveTasksToGroup,
+ completeTasks, sortGroupTasks,
 } from '@/lib/task-groups';
 
 interface ProjectModalProps {
@@ -297,6 +298,31 @@ export function ProjectModal({ project, onClose, onUpdateProject, onDeleteProjec
  const moveTargets = sections
    .filter(s => s.group || s.id === UNGROUPED_ID)
    .map(s => ({ id: s.id, name: s.group ? s.group.name : 'Ungrouped' }));
+
+ // --- Bulk select (grouped projects only) ---
+ const [selectMode, setSelectMode] = useState(false);
+ const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+ const exitSelectMode = () => { setSelectMode(false); setSelectedIds(new Set()); };
+ const toggleSelected = (taskId: string) => setSelectedIds(prev => {
+   const next = new Set(prev);
+   if (next.has(taskId)) next.delete(taskId); else next.add(taskId);
+   return next;
+ });
+ const setSectionSelected = (taskIds: string[], selected: boolean) => setSelectedIds(prev => {
+   const next = new Set(prev);
+   taskIds.forEach(id => (selected ? next.add(id) : next.delete(id)));
+   return next;
+ });
+ const handleBulkMove = (targetId: string) => {
+   if (selectedIds.size === 0) return;
+   update(moveTasksToGroup(project, [...selectedIds], targetId));
+   exitSelectMode();
+ };
+ const handleBulkComplete = () => {
+   if (selectedIds.size === 0) return;
+   update(completeTasks(project, [...selectedIds]));
+   exitSelectMode();
+ };
 
  const startEditingTask = (task: Task) => {
    setEditingTaskId(task.id);
@@ -554,10 +580,15 @@ export function ProjectModal({ project, onClose, onUpdateProject, onDeleteProjec
        Group tasks
      </button>
    )}
-   {isGrouped && !showAddGroup && (
-     <button type="button" onClick={() => setShowAddGroup(true)} className="normal-case text-xs font-semibold text-teal-600 dark:text-teal-400 hover:text-teal-700 transition-colors">
-       + Add group
-     </button>
+   {isGrouped && !showAddGroup && !selectMode && (
+     <>
+       <button type="button" onClick={() => setSelectMode(true)} className="normal-case text-xs font-semibold text-zinc-500 dark:text-zinc-400 hover:text-teal-600 dark:hover:text-teal-400 transition-colors">
+         Select
+       </button>
+       <button type="button" onClick={() => setShowAddGroup(true)} className="normal-case text-xs font-semibold text-teal-600 dark:text-teal-400 hover:text-teal-700 transition-colors">
+         + Add group
+       </button>
+     </>
    )}
    <span className="text-zinc-500">{project.tasks?.filter(t => t.isCompleted).length || 0} / {project.tasks?.length || 0}</span>
  </span>
@@ -594,7 +625,34 @@ export function ProjectModal({ project, onClose, onUpdateProject, onDeleteProjec
        <button type="button" onClick={() => { setShowAddGroup(false); setNewGroupName(''); setGroupError(null); }} className="px-2 py-2 text-sm text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300">Cancel</button>
      </div>
      {groupError && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{groupError}</p>}
-     {!isGrouped && <p className="text-xs text-zinc-400">Existing tasks start in Ungrouped. Move them with the arrow on each task.</p>}
+     {!isGrouped && <p className="text-xs text-zinc-400">Existing tasks start in Ungrouped. Move them with the folder icon on each task.</p>}
+   </div>
+ )}
+
+ {isGrouped && selectMode && (
+   <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl border border-teal-200 dark:border-teal-900/50 bg-teal-50 dark:bg-zinc-900 shadow-sm" role="toolbar" aria-label="Bulk actions">
+     <span className="text-sm font-semibold text-teal-700 dark:text-teal-300 mr-auto" aria-live="polite">
+       {selectedIds.size === 0 ? 'Tick tasks to select them' : `${selectedIds.size} selected`}
+     </span>
+     <label className={`relative px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 ${selectedIds.size === 0 ? 'opacity-50' : 'cursor-pointer hover:border-teal-500/50'}`}>
+       Move selected to group…
+       <select
+         value=""
+         disabled={selectedIds.size === 0}
+         onChange={(e) => { if (e.target.value) handleBulkMove(e.target.value); }}
+         aria-label="Move selected tasks to group"
+         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-default"
+       >
+         <option value="" disabled>Move selected to group…</option>
+         {moveTargets.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+       </select>
+     </label>
+     <button type="button" onClick={handleBulkComplete} disabled={selectedIds.size === 0} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white disabled:opacity-50">
+       Mark done
+     </button>
+     <button type="button" onClick={exitSelectMode} className="px-2 py-1.5 text-xs font-semibold text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300">
+       Cancel
+     </button>
    </div>
  )}
 
@@ -621,6 +679,9 @@ export function ProjectModal({ project, onClose, onUpdateProject, onDeleteProjec
              if (confirm(msg)) update(deleteGroup(project, section.group.id));
            }}
            onAddTask={(title: string, due: string) => handleAddTaskToSection(section.id, title, due)}
+           selectMode={selectMode}
+           selectedIds={selectedIds}
+           onSelectSection={setSectionSelected}
            renderTask={(task: Task, index: number) => (
              <TaskRow
                key={task.id}
@@ -640,6 +701,9 @@ export function ProjectModal({ project, onClose, onUpdateProject, onDeleteProjec
                onEditCancel={() => setEditingTaskId(null)}
                moveTargets={moveTargets.filter(m => m.id !== section.id)}
                onMove={(taskId: string, targetId: string) => update(moveTasksToGroup(project, [taskId], targetId))}
+               selectMode={selectMode}
+               selected={selectedIds.has(task.id)}
+               onSelect={toggleSelected}
              />
            )}
          />
@@ -714,6 +778,9 @@ function TaskGroupSection({
   onDelete,
   onAddTask,
   renderTask,
+  selectMode = false,
+  selectedIds,
+  onSelectSection,
 }: {
   section: TaskSection;
   collapsed: boolean;
@@ -723,13 +790,22 @@ function TaskGroupSection({
   onDelete: () => void;
   onAddTask: (title: string, dueDate: string) => void;
   renderTask: (task: Task, index: number) => React.ReactNode;
+  selectMode?: boolean;
+  selectedIds?: Set<string>;
+  onSelectSection?: (taskIds: string[], selected: boolean) => void;
 }) {
   const isUngrouped = !section.group;
   const name = section.group ? section.group.name : 'Ungrouped';
   const done = section.tasks.filter(t => t.isCompleted).length;
   const total = section.tasks.length;
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-  const tasks = useMemo(() => sortTasksByDueDate(section.tasks), [section.tasks]);
+  // Open tasks first (nearest due date), undated after, completed folded away at the bottom.
+  const { open: openTasks, completed: completedTasks } = useMemo(() => sortGroupTasks(section.tasks), [section.tasks]);
+  const [showCompleted, setShowCompleted] = useState(false);
+  const completedId = `task-group-${section.id}-completed`;
+  const visibleIds = [...openTasks, ...(showCompleted ? completedTasks : [])].map(t => t.id);
+  const selectedHere = visibleIds.filter(id => selectedIds?.has(id)).length;
+  const allSelected = visibleIds.length > 0 && selectedHere === visibleIds.length;
   const bodyId = `task-group-${section.id}`;
 
   const [renaming, setRenaming] = useState(false);
@@ -757,6 +833,16 @@ function TaskGroupSection({
   return (
     <section className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/30">
       <div className="flex items-center gap-2 px-3 py-2">
+        {selectMode && visibleIds.length > 0 && (
+          <input
+            type="checkbox"
+            checked={allSelected}
+            ref={(el) => { if (el) el.indeterminate = selectedHere > 0 && !allSelected; }}
+            onChange={() => onSelectSection?.(visibleIds, !allSelected)}
+            aria-label={`Select all shown tasks in ${name}`}
+            className="w-4 h-4 shrink-0 accent-teal-600 cursor-pointer"
+          />
+        )}
         {renaming ? (
           <div className="flex-1 min-w-0 flex flex-col gap-1">
             <div className="flex items-center gap-2">
@@ -796,7 +882,7 @@ function TaskGroupSection({
             <span className="ml-auto shrink-0 text-xs font-semibold text-zinc-500 tabular-nums">{done}/{total}</span>
           </button>
         )}
-        {!isUngrouped && !renaming && (
+        {!isUngrouped && !renaming && !selectMode && (
           <div className="flex items-center shrink-0">
             <button type="button" onClick={() => { setDraftName(name); setRenaming(true); }} className="p-1.5 text-zinc-400 hover:text-teal-600 dark:hover:text-teal-400 transition-colors" title="Rename group" aria-label={`Rename group ${name}`}>
               <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" /></svg>
@@ -813,10 +899,33 @@ function TaskGroupSection({
 
       {!collapsed && (
         <div id={bodyId} className="px-3 pb-3 flex flex-col gap-2">
-          {tasks.length === 0 && (
+          {section.tasks.length === 0 && (
             <p className="text-xs text-zinc-400 italic px-1">No tasks in this group yet.</p>
           )}
-          {tasks.map((task, i) => renderTask(task, i))}
+          {section.tasks.length > 0 && openTasks.length === 0 && (
+            <p className="text-xs text-zinc-400 italic px-1">All tasks in this group are done.</p>
+          )}
+          {openTasks.map((task, i) => renderTask(task, i))}
+          {completedTasks.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowCompleted(v => !v)}
+                aria-expanded={showCompleted}
+                aria-controls={completedId}
+                className="flex items-center gap-1.5 px-1 py-1 text-xs font-semibold text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors w-fit"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform ${showCompleted ? '' : '-rotate-90'}`} aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+                Completed ({completedTasks.length})
+              </button>
+              {showCompleted && (
+                <div id={completedId} className="flex flex-col gap-2">
+                  {completedTasks.map((task, i) => renderTask(task, openTasks.length + i))}
+                </div>
+              )}
+            </>
+          )}
+          {!selectMode && (
           <div className="flex items-center gap-2 pt-1">
             <GrowingTextarea
               placeholder="+ Add task"
@@ -833,6 +942,7 @@ function TaskGroupSection({
               </>
             )}
           </div>
+          )}
         </div>
       )}
     </section>
@@ -863,6 +973,9 @@ function TaskRow({
   index,
   moveTargets,
   onMove,
+  selectMode,
+  selected,
+  onSelect,
   onToggle,
   onDelete,
   onEditStart,
@@ -881,9 +994,22 @@ function TaskRow({
 
   return (
     <div
-      className="group flex items-center justify-between p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 gap-2 shadow-sm"
+      className={`group flex items-center justify-between p-3 rounded-xl border bg-white dark:bg-zinc-900 gap-2 shadow-sm ${selectMode && selected ? 'border-teal-400 dark:border-teal-600 ring-1 ring-teal-400/40' : 'border-zinc-200 dark:border-zinc-800'}`}
     >
-      {isEditing ? (
+      {selectMode && !isEditing ? (
+        <label className="flex items-center gap-3 flex-1 min-w-0 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={!!selected}
+            onChange={() => onSelect(task.id)}
+            className="w-4 h-4 shrink-0 accent-teal-600 cursor-pointer"
+          />
+          <span className={`font-medium text-sm flex items-center gap-2 min-w-0 ${task.isCompleted ? 'line-through text-zinc-400' : 'text-zinc-800 dark:text-zinc-200'}`}>
+            <span className="text-zinc-400 shrink-0">{index + 1}.</span>
+            <span className="break-words">{task.title}</span>
+          </span>
+        </label>
+      ) : isEditing ? (
         <div className="flex-1 min-w-0 flex flex-col gap-2">
           <div className="flex items-center gap-2 min-w-0">
           <span className="text-zinc-400 font-medium text-sm shrink-0">{index + 1}.</span>

@@ -89,6 +89,29 @@ export function deleteGroup(p: Project, groupId: string): Project {
   };
 }
 
+/** Marks the given tasks done (already-done tasks keep their original completedAt). Groups are unchanged. */
+export function completeTasks(p: Project, taskIds: string[]): Project {
+  const ids = new Set(taskIds);
+  const now = new Date().toISOString();
+  return {
+    ...p,
+    tasks: (p.tasks || []).map(t => (ids.has(t.id) && !t.isCompleted ? { ...t, isCompleted: true, completedAt: now } : t)),
+  };
+}
+
+/**
+ * Order inside a group (taskSort "due", the default): open tasks first by nearest dueDate,
+ * open undated tasks after them in their original relative order, completed tasks last
+ * (also in their original relative order).
+ */
+export function sortGroupTasks(tasks: Task[]): { open: Task[]; completed: Task[] } {
+  const open = tasks.filter(t => !t.isCompleted);
+  const completed = tasks.filter(t => t.isCompleted);
+  const dated = open.filter(t => t.dueDate).sort((a, b) => (a.dueDate! < b.dueDate! ? -1 : a.dueDate! > b.dueDate! ? 1 : 0));
+  const undated = open.filter(t => !t.dueDate);
+  return { open: [...dated, ...undated], completed };
+}
+
 /** Moves tasks to a group, or to Ungrouped when targetGroupId is UNGROUPED_ID / null. */
 export function moveTasksToGroup(p: Project, taskIds: string[], targetGroupId: string | null): Project {
   const ids = new Set(taskIds);
