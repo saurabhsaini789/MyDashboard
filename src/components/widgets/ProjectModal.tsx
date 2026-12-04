@@ -48,8 +48,49 @@ export const getProjectPriority = (p: { priority?: ProjectPriority; isImportant?
  return p.isImportant ? 'important' : 'normal';
 };
 
+const DAY_MS = 1000 * 60 * 60 * 24;
+// A task more than this many days past its due date turns the project red.
+const OVERDUE_RED_AFTER_DAYS = 7;
+// Due within 7 days and less than this share of tasks done -> At Risk.
+const AT_RISK_PROGRESS_THRESHOLD = 0.5;
+
+const startOfToday = () => {
+ const d = new Date();
+ d.setHours(0, 0, 0, 0);
+ return d;
+};
+
+// Parses a YYYY-MM-DD string as local midnight; null when missing or invalid.
+const parseLocalDate = (s?: string) => {
+ if (!s) return null;
+ const d = new Date(s + 'T00:00:00');
+ return isNaN(d.getTime()) ? null : d;
+};
+
+// Open tasks whose own due date is before today. Shared by the project cards
+// and the Goals summary so both always agree.
+export const getOverdueTaskInfo = (tasks: Task[] | undefined, today: Date = startOfToday()) => {
+ let count = 0;
+ let maxDaysLate = 0;
+ (tasks || []).forEach(t => {
+  if (t.isCompleted) return;
+  const due = parseLocalDate(t.dueDate);
+  if (!due || due >= today) return;
+  count++;
+  maxDaysLate = Math.max(maxDaysLate, Math.round((today.getTime() - due.getTime()) / DAY_MS));
+ });
+ return { count, maxDaysLate };
+};
+
 // Action-Oriented Priority Logic
-export const getProjectPriorityInfo = (p: Project) => {
+export const getProjectPriorityInfo = (p: Project): {
+ label: string;
+ color: string;
+ reason?: string;
+ bg: string;
+ text: string;
+ classes: string;
+} => {
  // 1. Completed
   if (p.isCompleted || p.status === 'completed') {
     return {
@@ -72,40 +113,50 @@ export const getProjectPriorityInfo = (p: Project) => {
     };
   }
 
- const today = new Date();
- today.setHours(0, 0, 0, 0);
+ const today = startOfToday();
 
  // Parse dates safely
- const due = p.dueDate ? new Date(p.dueDate + 'T00:00:00') : null;
- if (due) due.setHours(0, 0, 0, 0);
- 
- const start = p.startDate ? new Date(p.startDate + 'T00:00:00') : null;
- if (start) start.setHours(0, 0, 0, 0);
+ const due = parseLocalDate(p.dueDate);
+ const start = parseLocalDate(p.startDate);
 
- const diffDays = due ? Math.ceil((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)) : Infinity;
+ const diffDays = due ? Math.round((due.getTime() - today.getTime()) / DAY_MS) : Infinity;
  const isPastStart = start ? today >= start : true;
- 
+
  // Calculate Progress based on tasks
  const totalTasks = p.tasks?.length || 0;
  const completedTasks = p.tasks?.filter(t => t.isCompleted).length || 0;
  const taskProgress = totalTasks > 0 ? completedTasks / totalTasks : (p.status === 'in-progress' ? 0.5 : 0);
 
- // 3. Off Track (Past due date OR missed start date)
-  if ((due && diffDays < 0) || (p.status === 'not-started' && isPastStart)) {
+ // Open tasks whose own due date has passed (a task due today is not overdue yet)
+ const overdue = getOverdueTaskInfo(p.tasks, today);
+ const overdueReason = overdue.count > 0
+  ? `${overdue.count} task${overdue.count === 1 ? '' : 's'} overdue · ${overdue.maxDaysLate} day${overdue.maxDaysLate === 1 ? '' : 's'} late`
+  : undefined;
+
+ // 3. Off Track (Past due date OR missed start date OR a task more than 7 days late)
+  if ((due && diffDays < 0) || (p.status === 'not-started' && isPastStart) || overdue.maxDaysLate > OVERDUE_RED_AFTER_DAYS) {
+    const reason = due && diffDays < 0
+      ? 'Project due date passed'
+      : overdue.maxDaysLate > OVERDUE_RED_AFTER_DAYS
+        ? overdueReason
+        : 'Start date passed, not started';
     return {
       label: 'Off Track',
       color: 'red',
+      reason,
       bg: 'bg-red-50 dark:bg-red-500/10',
       text: 'text-red-700 dark:text-red-400',
       classes: 'border border-red-200 dark:border-red-900/50 font-semibold focus-within:ring-red-500'
     };
   }
 
- // 4. At Risk (Due in <= 7 days but progress is < 25%)
-  if (due && diffDays <= 7 && taskProgress < 0.25) {
+ // 4. At Risk (Any task 1-7 days late, OR due in <= 7 days with under half the tasks done)
+  const dueSoonAndBehind = !!due && diffDays <= 7 && taskProgress < AT_RISK_PROGRESS_THRESHOLD;
+  if (overdue.count > 0 || dueSoonAndBehind) {
     return {
       label: 'At Risk',
       color: 'orange',
+      reason: overdueReason ?? `Due in ${diffDays} day${diffDays === 1 ? '' : 's'} · ${Math.round(taskProgress * 100)}% done`,
       bg: 'bg-orange-50 dark:bg-orange-500/10',
       text: 'text-orange-700 dark:text-orange-400',
       classes: 'border border-orange-200 dark:border-orange-900/50 font-semibold'
@@ -390,6 +441,9 @@ export function ProjectModal({ project, onClose, onUpdateProject, onDeleteProjec
   <div className="flex flex-col gap-1.5">
     <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-widest leading-none">Health</span>
     <span className={`text-[13px] font-bold ${priority.text}`}>{priority.label}</span>
+    {priority.reason && (
+      <span className={`text-[11px] font-medium opacity-80 ${priority.text}`}>{priority.reason}</span>
+    )}
   </div>
   <div className="flex flex-col gap-1.5">
     <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-widest leading-none">Priority</span>
