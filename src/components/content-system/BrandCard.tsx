@@ -1,7 +1,7 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUp, BarChart3, Camera, Check, ChevronDown, ChevronUp, ExternalLink, GripVertical, ImageMinus, Lightbulb, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowUp, BarChart3, Calendar, Camera, Check, ChevronDown, ChevronUp, ExternalLink, GripVertical, ImageMinus, Lightbulb, MoreHorizontal, Pencil, Plus, Target, Trash2, Users } from 'lucide-react';
 import type { BusinessChannel, ChannelStat, ContentIdea } from '@/types/business';
 import { accountStatus, brandLogo, brandOwner, daysInStatus, daysSinceStat, formatStat, headlineStat, initials, lastPostedLabel, postingStreak, recentChange, statAgeLabel, statHistory, STATS_STALE_DAYS, statusLabel, TARGET_LABEL, targetProgress, type Brand, type TargetState } from '@/lib/content-system';
 import { PlatformLogo } from './PlatformLogo';
@@ -29,18 +29,59 @@ interface Props {
   onActivate?: (channel: BusinessChannel) => void;
 }
 
-const TARGET_TONE: Record<TargetState, { bar: string; text: string }> = {
-  reached: { bar: 'bg-emerald-500', text: 'text-emerald-600 dark:text-emerald-400' },
-  'on-pace': { bar: 'bg-emerald-500', text: 'text-emerald-600 dark:text-emerald-400' },
-  behind: { bar: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-400' },
-  missed: { bar: 'bg-rose-500', text: 'text-rose-600 dark:text-rose-400' },
-  'no-date': { bar: 'bg-zinc-400', text: 'text-zinc-400' },
-  'no-data': { bar: 'bg-zinc-300', text: 'text-zinc-400' },
+const TARGET_TONE: Record<TargetState, { ring: string; pill: string }> = {
+  reached: { ring: 'stroke-emerald-500', pill: 'text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-500/10' },
+  'on-pace': { ring: 'stroke-emerald-500', pill: 'text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-500/10' },
+  behind: { ring: 'stroke-amber-500', pill: 'text-amber-700 bg-amber-50 dark:text-amber-300 dark:bg-amber-500/10' },
+  missed: { ring: 'stroke-rose-500', pill: 'text-rose-700 bg-rose-50 dark:text-rose-300 dark:bg-rose-500/10' },
+  'no-date': { ring: 'stroke-zinc-400', pill: 'text-zinc-500 bg-zinc-100 dark:text-zinc-400 dark:bg-zinc-800' },
+  'no-data': { ring: 'stroke-zinc-400', pill: 'text-zinc-500 bg-zinc-100 dark:text-zinc-400 dark:bg-zinc-800' },
 };
 
-/** Tiny trend line of the last entries for one metric. */
+/** Platform icon wrapped in a ring that fills with target progress (empty track when there is no target). */
+function TargetRing({ pct, state, title, children }: { pct: number; state: TargetState | null; title: string; children: React.ReactNode }) {
+  const r = 17, c = 2 * Math.PI * r;
+  return (
+    <span className="relative w-10 h-10 shrink-0" title={title}>
+      <svg width={40} height={40} viewBox="0 0 40 40" aria-hidden className="absolute inset-0">
+        <circle cx={20} cy={20} r={r} strokeWidth={2.5} className="fill-white dark:fill-zinc-900 stroke-zinc-200 dark:stroke-zinc-700" />
+        {state && pct > 0 && (
+          <circle
+            cx={20} cy={20} r={r} fill="none" strokeWidth={2.5} strokeLinecap="round"
+            strokeDasharray={`${(Math.min(pct, 100) / 100) * c} ${c}`}
+            transform="rotate(-90 20 20)"
+            className={TARGET_TONE[state].ring}
+          />
+        )}
+      </svg>
+      <span className="absolute inset-0 flex items-center justify-center">{children}</span>
+    </span>
+  );
+}
+
+/** One labelled line in a channel panel: label on the left, value on the right, fixed height. */
+function DetailRow({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
+  return (
+    <div className="h-7 flex items-center justify-between gap-2 border-t border-zinc-100 dark:border-zinc-800 text-xs">
+      <span className="flex items-center gap-1.5 text-zinc-400 font-medium shrink-0">{icon} {label}</span>
+      <span className="flex items-center gap-2 min-w-0 whitespace-nowrap">{children}</span>
+    </div>
+  );
+}
+
+function Pill({ className, children }: { className: string; children: React.ReactNode }) {
+  return <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${className}`}>{children}</span>;
+}
+
+/** Trend line of the last entries for one metric; a dashed flat line when there is no history yet. */
 function Sparkline({ values, w = 40, h = 14 }: { values: number[]; w?: number; h?: number }) {
-  if (values.length < 2) return null;
+  if (values.length < 2) {
+    return (
+      <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="shrink-0">
+        <line x1={0} y1={h / 2} x2={w} y2={h / 2} strokeWidth={1.5} strokeDasharray="3 3" className="stroke-zinc-300 dark:stroke-zinc-700" />
+      </svg>
+    );
+  }
   const min = Math.min(...values), max = Math.max(...values);
   const span = max - min || 1;
   const pts = values.map((v, i) => `${((i / (values.length - 1)) * w).toFixed(1)},${(h - 1 - ((v - min) / span) * (h - 2)).toFixed(1)}`).join(' ');
@@ -81,7 +122,7 @@ export function BrandCard({ brand, index, ideas, stats, onOpenStats, onUploadLog
   const statuses = brand.accounts.map(accountStatus);
   const scheduled = statuses.filter(s => !isNaN(s.next));
   const onTrack = scheduled.length ? Math.round((scheduled.filter(s => s.next > 0).length / scheduled.length) * 100) : 0;
-  const platforms = [...new Set(brand.accounts.map(a => a.platform))];
+  const dueCount = inactive ? 0 : brand.accounts.filter((a, i) => !a.trackOnly && statuses[i].isDue).length;
   /** Every account is stats-only: no posting, so no on-track ring or ideas queue. */
   const statsOnly = brand.accounts.every(a => a.trackOnly);
   const noRing = statsOnly || inactive;
@@ -89,7 +130,7 @@ export function BrandCard({ brand, index, ideas, stats, onOpenStats, onUploadLog
   const draftCount = brand.accounts.length - pausedCount;
   const streak = inactive || statsOnly ? 0 : postingStreak(brand);
   const subtitle = inactive
-    ? [brandOwner(brand), pausedCount && `${pausedCount} paused`, draftCount && `${draftCount} ${draftCount === 1 ? 'draft' : 'drafts'}`].filter(Boolean).join(' · ')
+    ? [brandOwner(brand), pausedCount && `${pausedCount} paused`, draftCount && `${draftCount} ${draftCount === 1 ? 'draft' : 'drafts'}`].filter(Boolean).join(' Â· ')
     : statsOnly ? 'Tracking stats only' : `${onTrack}% on track`;
 
   /** Moves idea `id` to sit where `beforeId` is (or to the end). */
@@ -123,7 +164,7 @@ export function BrandCard({ brand, index, ideas, stats, onOpenStats, onUploadLog
           onClick={() => fileRef.current?.click()}
           className="group relative w-12 h-12 rounded-full p-[3px] shrink-0"
           style={{ background: noRing ? 'rgba(161,161,170,0.25)' : `conic-gradient(#10b981 ${onTrack * 3.6}deg, rgba(161,161,170,0.25) 0)` }}
-          title={`${subtitle} · ${logo ? 'change' : 'add'} logo`}
+          title={`${subtitle} Â· ${logo ? 'change' : 'add'} logo`}
           aria-label={`${logo ? 'Change' : 'Add'} logo for ${brand.name}`}
         >
           <span className="w-full h-full rounded-full bg-white dark:bg-zinc-900 flex items-center justify-center overflow-hidden text-[11px] font-bold text-zinc-700 dark:text-zinc-200">
@@ -151,11 +192,9 @@ export function BrandCard({ brand, index, ideas, stats, onOpenStats, onUploadLog
           <div className="font-bold leading-tight text-zinc-900 dark:text-zinc-100 line-clamp-2 break-words" title={brand.name}>{brand.name}</div>
           <div className="text-[11px] font-bold text-zinc-400 truncate">
             {subtitle}
-            {streak > 0 && <span className="text-emerald-600 dark:text-emerald-400" title="Weeks in a row with at least one post"> · {streak}-week streak</span>}
+            {dueCount > 0 && <span className="text-rose-500"> · {dueCount} due</span>}
+            {streak > 0 && <span className="text-emerald-600 dark:text-emerald-400" title="Weeks in a row with at least one post"> Â· {streak}-week streak</span>}
           </div>
-        </div>
-        <div className="hidden sm:flex -space-x-1">
-          {platforms.map(p => <PlatformLogo key={p} platform={p} size={20} className="ring-2 ring-white dark:ring-zinc-900" />)}
         </div>
         <div className="relative" ref={menuRef}>
           <button
@@ -217,121 +256,137 @@ export function BrandCard({ brand, index, ideas, stats, onOpenStats, onUploadLog
         </div>
       </div>
 
-      {/* Accounts */}
-      <div className="mt-4">
+      {/* Accounts: one panel per channel, every panel the same shape */}
+      <div className="mt-2 flex flex-col gap-2.5">
         {brand.accounts.map((a, i) => {
           const st = statuses[i];
           const dimmed = filter !== 'All' && a.platform !== filter;
           const showName = a.name.trim().toLowerCase() !== brand.name.toLowerCase();
+          const title = showName ? a.name : a.platform;
           const head = headlineStat(stats, a);
           const trend = head ? statHistory(stats, a.id, head.metric).slice(-12).map(h => h.value) : [];
           const change = head ? recentChange(stats, a.id, head.metric) : null;
           const delta = change ? change.delta : head?.delta ?? null;
           const target = targetProgress(stats, a);
           const sitting = daysInStatus(a);
+          const metricLabel = head?.metric ?? a.target?.metric ?? 'Followers';
+          const statAge = a.trackOnly ? daysSinceStat(stats, a.id) : NaN;
+          const statStale = a.trackOnly && (isNaN(statAge) || statAge > STATS_STALE_DAYS);
           return (
-            <div key={a.id} className={`flex items-center gap-3 py-3 border-t border-zinc-100 dark:border-zinc-800 ${dimmed ? 'opacity-40' : ''}`}>
-              <PlatformLogo platform={a.platform} size={30} />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center min-w-0">
+            <div key={a.id} className={`rounded-2xl border border-zinc-100 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-800/30 p-3 ${dimmed ? 'opacity-40' : ''}`}>
+              {/* Channel header: ringed icon, name, action */}
+              <div className="flex items-center gap-3 mb-2">
+                <TargetRing pct={target?.pct ?? 0} state={target?.state ?? null} title={target && a.target ? `Target: ${a.target.value.toLocaleString()} ${a.target.metric.toLowerCase()}${a.target.by ? ` by ${a.target.by}` : ''}` : 'No target set'}>
+                  <PlatformLogo platform={a.platform} size={20} variant="glyph" />
+                </TargetRing>
+                <div className="flex-1 min-w-0">
                   {a.url ? (
                     <a
                       href={a.url}
                       target="_blank"
                       rel="noopener noreferrer"
                       title={`Open ${a.platform} profile`}
-                      className="group/link min-w-0 flex items-center gap-1 text-xs font-bold text-zinc-700 dark:text-zinc-200 hover:text-zinc-900 dark:hover:text-white"
+                      className="group/link max-w-full inline-flex items-center gap-1 text-[13px] font-bold text-zinc-900 dark:text-zinc-100"
                     >
-                      <span className="truncate group-hover/link:underline underline-offset-2">
-                        {a.platform}{showName && <span className="text-zinc-400 font-medium"> · {a.name}</span>}
-                      </span>
+                      <span className="truncate group-hover/link:underline underline-offset-2">{title}</span>
                       <ExternalLink size={11} className="shrink-0 text-zinc-400" />
                     </a>
                   ) : (
-                    <div className="text-xs font-bold text-zinc-700 dark:text-zinc-200 truncate">
-                      {a.platform}{showName && <span className="text-zinc-400 font-medium"> · {a.name}</span>}
-                    </div>
+                    <div className="text-[13px] font-bold text-zinc-900 dark:text-zinc-100 truncate">{title}</div>
                   )}
+                  <div className="text-[11px] font-medium text-zinc-400 truncate">{a.platform}</div>
                 </div>
-                <div className="mt-1 flex">
+                {inactive ? (
+                  onActivate && (
+                    <button
+                      type="button"
+                      onClick={() => onActivate(a)}
+                      aria-label={`Activate ${brand.name} on ${a.platform}`}
+                      className="shrink-0 text-[11px] font-bold px-2.5 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                    >
+                      Activate
+                    </button>
+                  )
+                ) : a.trackOnly ? (
                   <button
                     type="button"
                     onClick={() => onOpenStats(a)}
-                    title={head ? `${head.metric}${change ? ` · ${change.delta >= 0 ? '+' : '−'}${Math.abs(change.delta).toLocaleString()} in the last ${change.days} days` : ''} — log a new value` : 'Log followers, views and more'}
-                    className="-ml-1.5 min-w-0 flex items-center gap-1.5 text-[11px] font-bold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 rounded-md px-1.5 py-0.5 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                    aria-label={`Log stats for ${brand.name} on ${a.platform}`}
+                    title="Log stats"
+                    className="w-8 h-8 shrink-0 rounded-xl border border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400 flex items-center justify-center hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-white dark:hover:bg-zinc-800"
                   >
-                    {head ? (
-                      <>
-                        <Sparkline values={trend} w={80} h={16} />
-                        {formatStat(head.value)} <span className="font-medium text-zinc-400">{head.metric.toLowerCase()}</span>
-                        {delta !== null && delta !== 0 && (
-                          <span className={delta > 0 ? 'text-emerald-500' : 'text-rose-500'}>
-                            {delta > 0 ? '↑' : '↓'}{formatStat(Math.abs(delta))}
-                            {change && <span className="font-medium text-zinc-400"> {change.days}d</span>}
-                          </span>
-                        )}
-                      </>
-                    ) : (
-                      <><BarChart3 size={12} /> <span className="font-medium">Add stats</span></>
-                    )}
+                    <BarChart3 size={15} />
                   </button>
-                </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onPost(a)}
+                    aria-label={`Mark ${brand.name} on ${a.platform} as posted`}
+                    title={st.isDue ? 'Mark as posted' : 'Mark as posted (not due yet)'}
+                    className={`w-8 h-8 shrink-0 rounded-xl flex items-center justify-center transition-all hover:scale-105 active:scale-95 ${st.isDue
+                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-900'
+                      : 'border border-zinc-200 dark:border-zinc-700 text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'}`}
+                  >
+                    <Check size={15} strokeWidth={3} />
+                  </button>
+                )}
+              </div>
+
+              {/* Metric */}
+              <button
+                type="button"
+                onClick={() => onOpenStats(a)}
+                title={head ? `${head.metric} â€” log a new value` : 'Log followers, views and more'}
+                className="w-full h-7 flex items-center justify-between gap-2 border-t border-zinc-100 dark:border-zinc-800 text-xs group/metric"
+              >
+                <span className="flex items-center gap-1.5 text-zinc-400 font-medium"><Users size={13} /> {metricLabel}</span>
+                <span className="flex items-center gap-2 min-w-0">
+                  <Sparkline values={trend} w={56} h={16} />
+                  <span className="font-bold text-zinc-900 dark:text-zinc-100 tabular-nums group-hover/metric:underline underline-offset-2">{head ? formatStat(head.value) : 'â€”'}</span>
+                  {delta !== null && delta !== 0 ? (
+                    <span className={`w-16 text-right text-[11px] font-bold ${delta > 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
+                      {delta > 0 ? '+' : 'âˆ’'}{formatStat(Math.abs(delta))}{change && <span className="font-medium"> Â· {change.days}d</span>}
+                    </span>
+                  ) : (
+                    <span className="w-16 text-right text-[11px] font-medium text-zinc-400">{head ? 'no change' : 'add stats'}</span>
+                  )}
+                </span>
+              </button>
+
+              {/* Last post / status */}
+              <DetailRow icon={<Calendar size={13} />} label={inactive ? 'Status' : a.trackOnly ? 'Stats' : 'Last post'}>
                 {inactive ? (
-                  <div className="mt-1 flex items-center gap-2 flex-wrap">
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full border border-dashed border-zinc-300 dark:border-zinc-600 text-zinc-500 dark:text-zinc-400">{a.status === 'Paused' ? 'Paused' : 'Draft'}</span>
-                    <span className="text-[11px] font-medium text-zinc-400">
+                  <>
+                    <span className="text-zinc-400 font-medium">
                       {isNaN(sitting) ? (a.trackOnly ? 'Stats only' : a.status === 'Paused' ? lastPostedLabel(st.sinceLast) : 'Not started')
                         : sitting <= 0 ? 'Here since today' : `Sitting ${sitting} ${sitting === 1 ? 'day' : 'days'}`}
                     </span>
-                  </div>
-                ) : a.trackOnly ? (() => {
-                  const age = daysSinceStat(stats, a.id);
-                  const stale = isNaN(age) || age > STATS_STALE_DAYS;
-                  return (
-                    <div className="mt-1 flex items-center gap-2 flex-wrap">
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full border text-sky-700 bg-sky-50 border-sky-100 dark:text-sky-300 dark:bg-sky-500/10 dark:border-sky-500/20">Stats only</span>
-                      <span className={`text-[11px] ${stale ? 'font-bold text-amber-600 dark:text-amber-400' : 'font-medium text-zinc-400'}`}>{statAgeLabel(age)}</span>
-                    </div>
-                  );
-                })() : (
-                  <div className="mt-1 flex items-center gap-2 flex-wrap">
-                    <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${statusClasses(st.next)}`}>{statusLabel(st.next)}</span>
-                    <span className="text-[11px] font-medium text-zinc-400">{lastPostedLabel(st.sinceLast)}</span>
-                  </div>
+                    <Pill className="border border-dashed border-zinc-300 dark:border-zinc-600 text-zinc-500 dark:text-zinc-400">{a.status === 'Paused' ? 'Paused' : 'Draft'}</Pill>
+                  </>
+                ) : a.trackOnly ? (
+                  <>
+                    <span className={statStale ? 'font-bold text-amber-600 dark:text-amber-400' : 'font-medium text-zinc-400'}>{statAgeLabel(statAge).replace(/^Stats updated /, 'Updated ')}</span>
+                    <Pill className="text-sky-700 bg-sky-50 dark:text-sky-300 dark:bg-sky-500/10">Stats only</Pill>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-medium text-zinc-700 dark:text-zinc-200">{lastPostedLabel(st.sinceLast).replace(/^Posted /, '').replace(/^./, c => c.toUpperCase())}</span>
+                    <Pill className={`border ${statusClasses(st.next)}`}>{statusLabel(st.next)}</Pill>
+                  </>
                 )}
-                {target && a.target && (
-                  <div className="mt-2" title={`Target: ${a.target.value.toLocaleString()} ${a.target.metric.toLowerCase()}${a.target.by ? ` by ${a.target.by}` : ''}`}>
-                    <div className="h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
-                      <div className={`h-full rounded-full ${TARGET_TONE[target.state].bar}`} style={{ width: `${target.pct}%` }} />
-                    </div>
-                    <div className="mt-1 flex items-center justify-between gap-2 text-[10px] font-bold">
-                      <span className="text-zinc-400 truncate">{target.pct}% of {formatStat(a.target.value)} {a.target.metric.toLowerCase()}</span>
-                      <span className={`shrink-0 ${TARGET_TONE[target.state].text}`}>{TARGET_LABEL[target.state]}</span>
-                    </div>
-                  </div>
+              </DetailRow>
+
+              {/* Target */}
+              <DetailRow icon={<Target size={13} />} label="Target">
+                {target && a.target ? (
+                  <>
+                    <span className="font-medium text-zinc-700 dark:text-zinc-200">{target.pct}% of {formatStat(a.target.value)}</span>
+                    <Pill className={TARGET_TONE[target.state].pill}>{TARGET_LABEL[target.state].replace(/^./, c => c.toUpperCase())}</Pill>
+                  </>
+                ) : (
+                  <span className="font-medium text-zinc-400">No target</span>
                 )}
-              </div>
-              {inactive && onActivate && (
-                <button
-                  type="button"
-                  onClick={() => onActivate(a)}
-                  aria-label={`Activate ${brand.name} on ${a.platform}`}
-                  className="shrink-0 text-[11px] font-bold px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                >
-                  Activate
-                </button>
-              )}
-              {!inactive && st.isDue && (
-                <button
-                  type="button"
-                  onClick={() => onPost(a)}
-                  aria-label={`Mark ${brand.name} on ${a.platform} as posted`}
-                  title="Mark as posted"
-                  className="w-9 h-9 shrink-0 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 flex items-center justify-center transition-all hover:scale-105 active:scale-95"
-                >
-                  <Check size={16} strokeWidth={3} />
-                </button>
-              )}
+              </DetailRow>
             </div>
           );
         })}
