@@ -39,9 +39,8 @@ const TARGET_TONE: Record<TargetState, { bar: string; text: string }> = {
 };
 
 /** Tiny trend line of the last entries for one metric. */
-function Sparkline({ values }: { values: number[] }) {
+function Sparkline({ values, w = 40, h = 14 }: { values: number[]; w?: number; h?: number }) {
   if (values.length < 2) return null;
-  const w = 40, h = 14;
   const min = Math.min(...values), max = Math.max(...values);
   const span = max - min || 1;
   const pts = values.map((v, i) => `${((i / (values.length - 1)) * w).toFixed(1)},${(h - 1 - ((v - min) / span) * (h - 2)).toFixed(1)}`).join(' ');
@@ -149,7 +148,7 @@ export function BrandCard({ brand, index, ideas, stats, onOpenStats, onUploadLog
           }}
         />
         <div className="flex-1 min-w-0">
-          <div className="font-bold text-zinc-900 dark:text-zinc-100 truncate">{brand.name}</div>
+          <div className="font-bold leading-tight text-zinc-900 dark:text-zinc-100 line-clamp-2 break-words" title={brand.name}>{brand.name}</div>
           <div className="text-[11px] font-bold text-zinc-400 truncate">
             {subtitle}
             {streak > 0 && <span className="text-emerald-600 dark:text-emerald-400" title="Weeks in a row with at least one post"> · {streak}-week streak</span>}
@@ -234,7 +233,7 @@ export function BrandCard({ brand, index, ideas, stats, onOpenStats, onUploadLog
             <div key={a.id} className={`flex items-center gap-3 py-3 border-t border-zinc-100 dark:border-zinc-800 ${dimmed ? 'opacity-40' : ''}`}>
               <PlatformLogo platform={a.platform} size={30} />
               <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center min-w-0">
                   {a.url ? (
                     <a
                       href={a.url}
@@ -253,15 +252,17 @@ export function BrandCard({ brand, index, ideas, stats, onOpenStats, onUploadLog
                       {a.platform}{showName && <span className="text-zinc-400 font-medium"> · {a.name}</span>}
                     </div>
                   )}
+                </div>
+                <div className="mt-1 flex">
                   <button
                     type="button"
                     onClick={() => onOpenStats(a)}
                     title={head ? `${head.metric}${change ? ` · ${change.delta >= 0 ? '+' : '−'}${Math.abs(change.delta).toLocaleString()} in the last ${change.days} days` : ''} — log a new value` : 'Log followers, views and more'}
-                    className="shrink-0 flex items-center gap-1 text-[11px] font-bold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 rounded-md px-1.5 py-0.5 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                    className="-ml-1.5 min-w-0 flex items-center gap-1.5 text-[11px] font-bold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 rounded-md px-1.5 py-0.5 hover:bg-zinc-50 dark:hover:bg-zinc-800"
                   >
                     {head ? (
                       <>
-                        <Sparkline values={trend} />
+                        <Sparkline values={trend} w={80} h={16} />
                         {formatStat(head.value)} <span className="font-medium text-zinc-400">{head.metric.toLowerCase()}</span>
                         {delta !== null && delta !== 0 && (
                           <span className={delta > 0 ? 'text-emerald-500' : 'text-rose-500'}>
