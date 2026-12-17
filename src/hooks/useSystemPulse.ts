@@ -13,7 +13,6 @@ export function useSystemPulse(initialData?: Partial<PulseDataDependencies>) {
   const medicine    = useStorageSubscription<any[]>(SYNC_KEYS.HEALTH_MEDICINE,        initialData?.medicine    || []);
   const travelKit   = useStorageSubscription<any[]>(SYNC_KEYS.HEALTH_TRAVEL_KIT,      initialData?.travelKit   || []);
   const aidHome     = useStorageSubscription<any[]>(SYNC_KEYS.HEALTH_FIRST_AID_HOME,  initialData?.aidHome     || []);
-  const aidMobile   = useStorageSubscription<any[]>(SYNC_KEYS.HEALTH_FIRST_AID_MOBILE,initialData?.aidMobile   || []);
   const supplements = useStorageSubscription<any[]>(SYNC_KEYS.HEALTH_SUPPLEMENTS,     initialData?.supplements || []);
   const projects    = useStorageSubscription<any[]>(SYNC_KEYS.GOALS_PROJECTS,         initialData?.projects    || []);
   const habits      = useStorageSubscription<any[]>(SYNC_KEYS.HABITS,                 initialData?.habits      || []);
@@ -29,7 +28,6 @@ export function useSystemPulse(initialData?: Partial<PulseDataDependencies>) {
       medicine,
       travelKit,
       aidHome,
-      aidMobile,
       supplements,
       projects,
       habits,
@@ -47,7 +45,7 @@ export function useSystemPulse(initialData?: Partial<PulseDataDependencies>) {
       ...calculated,
       ready: true
     };
-  }, [medicine, travelKit, aidHome, aidMobile, supplements, projects, habits, channels, income, expenses, journals, pantryPlan, contacts]);
+  }, [medicine, travelKit, aidHome, supplements, projects, habits, channels, income, expenses, journals, pantryPlan, contacts]);
 
   return pulse;
 }

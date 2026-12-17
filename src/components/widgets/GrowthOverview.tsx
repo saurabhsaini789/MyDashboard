@@ -57,7 +57,6 @@ export function GrowthOverview() {
   const med = useStorageSubscription<any[]>(SYNC_KEYS.HEALTH_MEDICINE, EMPTY);
   const travel = useStorageSubscription<any[]>(SYNC_KEYS.HEALTH_TRAVEL_KIT, EMPTY);
   const aidHome = useStorageSubscription<any[]>(SYNC_KEYS.HEALTH_FIRST_AID_HOME, EMPTY);
-  const aidMobile = useStorageSubscription<any[]>(SYNC_KEYS.HEALTH_FIRST_AID_MOBILE, EMPTY);
   const supplements = useStorageSubscription<any[]>(SYNC_KEYS.HEALTH_SUPPLEMENTS, EMPTY);
 
   // Journal days used to be saved under an unsynced key; move them over once.
@@ -74,8 +73,8 @@ export function GrowthOverview() {
     books,
     bookGoal: Number(bookGoal) || 24,
     contacts,
-    inventory: { med, travel, aidHome, aidMobile, supplements },
-  }), [habits, projects, income, expenses, channels, journals, books, bookGoal, contacts, med, travel, aidHome, aidMobile, supplements]);
+    inventory: { med, travel, aidHome, supplements },
+  }), [habits, projects, income, expenses, channels, journals, books, bookGoal, contacts, med, travel, aidHome, supplements]);
 
   const scores = useMemo(() => calculateCategoryScores(growthData, filter), [growthData, filter]);
   const overallScore = useMemo(() => getOverallGrowthScore(scores), [scores]);
