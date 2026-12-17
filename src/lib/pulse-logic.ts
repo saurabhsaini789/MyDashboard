@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- reads loosely-typed JSON from many stores */
 import { InventoryStatus } from '@/types/health-system';
 import { localDateStr } from './content-system';
+import { getStockState, isCounted, isExpired, isReady } from './health';
 
 export type PriorityTier = 'CRITICAL' | 'DAILY' | 'MAINTENANCE';
 
@@ -34,7 +35,6 @@ export interface PulseDataDependencies {
   medicine: any[];
   travelKit: any[];
   aidHome: any[];
-  aidMobile: any[];
   supplements: any[];
   projects: any[];
   habits: any[];
@@ -77,7 +77,8 @@ export interface SystemPulseData {
     dueDate: string;
   }[];
   stats: {
-    healthReadiness: number;
+    /** Share of checked Health items that are stocked and in date; null until anything is checked. */
+    healthReadiness: number | null;
     goalHealth: number;
     habitConsistency: number;
     /** Finance records kept up to date (drops after 3 days without an entry). */
@@ -94,7 +95,7 @@ export interface SystemPulseData {
  * Can be run on server or client.
  */
 export function calculateSystemPulse(data: PulseDataDependencies): SystemPulseData {
-  const { medicine, travelKit, aidHome, aidMobile, supplements, projects, habits, channels, income, expenses, journals, pantryPlan, contacts } = data;
+  const { medicine, travelKit, aidHome, supplements, projects, habits, channels, income, expenses, journals, pantryPlan, contacts } = data;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   // Local date: toISOString() would give yesterday's date east of UTC (e.g. India before 5:30am).
@@ -102,26 +103,29 @@ export function calculateSystemPulse(data: PulseDataDependencies): SystemPulseDa
   const dayOfWeek = today.getDay(); // 0 = Sunday, 6 = Saturday
   const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
 
-  // 1. Health Calculations
-  let totalHealthItems = 0;
-  let okHealthItems = 0;
+  // 1. Health Calculations (shared rules in src/lib/health.ts).
+  // Items nobody has checked yet (seeded placeholders) are not counted as missing;
+  // readiness is null until at least one item has been checked.
+  let countedHealthItems = 0;
+  let readyHealthItems = 0;
+  let uncheckedHealthItems = 0;
   const healthIssues: { type: InventoryStatus; name: string }[] = [];
 
-  [medicine, travelKit, aidHome, aidMobile, supplements].forEach(list => {
-    (list || []).forEach((item: any) => {
-      totalHealthItems++;
+  [medicine, travelKit, aidHome, supplements].forEach(list => {
+    (Array.isArray(list) ? list : []).forEach((item: any) => {
       const name = item.itemName || item.medicineName || item.name || 'Item';
-      const expiry = item.expiryDate ? new Date(item.expiryDate) : null;
-      if (expiry) expiry.setHours(0, 0, 0, 0);
+      const state = getStockState(item);
+      if (state === 'UNCHECKED') uncheckedHealthItems++;
+      if (isCounted(item, todayStr)) countedHealthItems++;
+      if (isReady(item, todayStr)) readyHealthItems++;
 
-      if (expiry && expiry < today) healthIssues.push({ type: 'EXPIRED', name });
-      else if (item.quantity === 0) healthIssues.push({ type: 'MISSING', name });
-      else if (item.quantity < (item.targetQuantity || 1)) healthIssues.push({ type: 'LOW', name });
-      else okHealthItems++;
+      if (isExpired(item, todayStr)) healthIssues.push({ type: 'EXPIRED', name });
+      else if (state === 'EMPTY') healthIssues.push({ type: 'MISSING', name });
+      else if (state === 'LOW') healthIssues.push({ type: 'LOW', name });
     });
   });
 
-  const healthReadiness = totalHealthItems > 0 ? (okHealthItems / totalHealthItems) * 100 : 100;
+  const healthReadiness = countedHealthItems > 0 ? (readyHealthItems / countedHealthItems) * 100 : null;
 
   // 2. Goals Calculations
   const activeProjects = (projects || []).filter((p: any) => !p.isCompleted && p.status !== 'completed');
@@ -300,7 +304,7 @@ export function calculateSystemPulse(data: PulseDataDependencies): SystemPulseDa
     [habitRateOrNull, 0.30],
     [goalHealthOrNull, 0.25],
     [contentOrNull, 0.15],
-    [totalHealthItems > 0 ? healthReadiness : null, 0.15],
+    [healthReadiness, 0.15],
     [adminHygiene, 0.15],
   ];
   const usedWeight = parts.reduce((s, [v, w]) => s + (v === null ? 0 : w), 0);
@@ -320,7 +324,7 @@ export function calculateSystemPulse(data: PulseDataDependencies): SystemPulseDa
       source: 'health',
       context: 'Expired or used up',
       label: `Replace ${criticalHealth[0].name}${extra}`,
-      href: '/health-system?filter=EXPIRED'
+      href: '/health-system?tab=month'
     });
   }
 
@@ -334,7 +338,20 @@ export function calculateSystemPulse(data: PulseDataDependencies): SystemPulseDa
       source: 'health',
       context: 'Running low',
       label: `Restock ${lowHealth[0].name}${lowHealth.length > 1 ? ` +${lowHealth.length - 1} more` : ''}`,
-      href: '/health-system'
+      href: '/health-system?tab=month'
+    });
+  }
+
+  // Health — items never checked (e.g. new kits), MAINTENANCE
+  if (uncheckedHealthItems > 0) {
+    actions.push({
+      id: 'health-unchecked',
+      tier: 'MAINTENANCE',
+      type: 'HEALTH',
+      source: 'health',
+      context: 'Monthly check with Claude',
+      label: `Check health kits: ${uncheckedHealthItems} item${uncheckedHealthItems === 1 ? '' : 's'} not checked yet`,
+      href: '/health-system?tab=month'
     });
   }
 

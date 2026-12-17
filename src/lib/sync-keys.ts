@@ -40,6 +40,8 @@ export const SYNC_KEYS = {
  HEALTH_MEDICINE: 'MEDICINE_INVENTORY',
  HEALTH_TRAVEL_KIT: 'TRAVEL_MEDICAL_KIT',
  HEALTH_FIRST_AID_HOME: 'FIRST_AID_HOME',
+ // Legacy: merged into TRAVEL_MEDICAL_KIT ("Carry / Travel Kit") on 2026-12-17.
+ // Kept only so the old data stays loaded as a backup; no page shows or counts it.
  HEALTH_FIRST_AID_MOBILE: 'FIRST_AID_MOBILE',
  HEALTH_SUPPLEMENTS: 'SUPPLEMENTS',
  HEALTH_FAMILY_MEMBERS: 'HEALTH_FAMILY_MEMBERS',

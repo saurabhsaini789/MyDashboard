@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- scores read loosely-typed JSON from several stores */
 import { localDateStr } from './content-system';
+import { isCounted, isExpired, getStockState } from './health';
 
 /**
  * Life Growth Index
@@ -150,14 +151,15 @@ export function scoreForPeriod(data: GrowthDataDependencies, p: Period): Categor
     ? `Saved ${Math.round(((inc - exp) / inc) * 100)}% of income${needShare !== null ? ` · ${Math.round(needShare)}% of spend on needs` : ''}`
     : exp > 0 ? `No income logged · ${Math.round(needShare || 0)}% of spend on needs` : 'No income or expenses logged';
 
-  // 4. Health: medicine/first-aid kits in date and stocked (today), plus health habits in the period.
+  // 4. Health: medicine/first-aid kits in date and not empty (today), plus health habits in the period.
+  // Items nobody has checked yet are left out (see src/lib/health.ts).
   let kitTotal = 0, kitOk = 0;
   for (const items of Object.values(data.inventory || {})) {
     for (const it of Array.isArray(items) ? items : []) {
+      if (!isCounted(it, today)) continue;
       kitTotal++;
-      const expired = it.expiryDate && day(it.expiryDate) < today;
-      const empty = Number(it.quantity) === 0;
-      if (!expired && !empty) kitOk++;
+      const state = getStockState(it);
+      if (!isExpired(it, today) && (state === 'STOCKED' || state === 'LOW')) kitOk++;
     }
   }
   const kit = kitTotal ? (kitOk / kitTotal) * 100 : null;

@@ -12,7 +12,6 @@ export default function Home() {
     medicine: [],
     travelKit: [],
     aidHome: [],
-    aidMobile: [],
     supplements: [],
     projects: [],
     habits: [],

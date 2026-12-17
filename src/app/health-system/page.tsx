@@ -1,85 +1,91 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { MedicineInventorySection } from '@/components/health-system/MedicineInventorySection';
-import { TravelMedicalKitSection } from '@/components/health-system/TravelMedicalKitSection';
-import { FirstAidHomeSection } from '@/components/health-system/FirstAidHomeSection';
-import { FirstAidMobileSection } from '@/components/health-system/FirstAidMobileSection';
-import { SupplementSection } from '@/components/health-system/SupplementSection';
-import { HealthInsightsPanel } from '@/components/health-system/HealthInsightsPanel';
-import { SupplementRoutineSection } from '@/components/health-system/SupplementRoutineSection';
+import React from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { PageContainer } from '@/components/PageContainer';
-import { PageTitle, Text, Description } from '@/components/ui/Text';
+import { ThisMonthTab } from '@/components/health-system/ThisMonthTab';
+import { StockTab, type StockView } from '@/components/health-system/StockTab';
+import { GuideTab } from '@/components/health-system/GuideTab';
+import s from '@/components/health-system/health.module.css';
+import { useHealthItems } from '@/hooks/useHealthItems';
+import { summarize, todayISO } from '@/lib/health';
+
+type Tab = 'month' | 'stock' | 'guide';
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'month', label: 'This month' },
+  { id: 'stock', label: 'Stock' },
+  { id: 'guide', label: "What's it for" },
+];
+
+/** ?tab=month|stock|guide. Old links (?filter=EXPIRED etc.) open "This month". */
+const tabFromParams = (params: URLSearchParams | null): Tab => {
+  const tab = params?.get('tab');
+  if (tab === 'stock' || tab === 'guide' || tab === 'month') return tab;
+  return 'month';
+};
 
 export default function HealthSystemPage() {
-  const searchParams = useSearchParams();
+  const router = useRouter();
+  const params = useSearchParams();
+  const tab = tabFromParams(params);
+  const entries = useHealthItems();
+  const today = todayISO();
+  const summary = summarize(entries.map(e => e.item), today);
 
-  const getInitialFilter = (): 'ALL' | 'LOW' | 'MISSING' | 'EXPIRED' | 'OK' => {
-    const param = searchParams.get('filter')?.toUpperCase();
-    if (param === 'EXPIRED' || param === 'MISSING' || param === 'LOW' || param === 'OK') return param as any;
-    return 'ALL';
-  };
+  const viewParam = params?.get('view');
+  const stockView: StockView = viewParam === 'travel' || viewParam === 'supplements' ? viewParam : 'home';
 
-  const [globalStatusFilter, setGlobalStatusFilter] = useState<
-    'ALL' | 'LOW' | 'MISSING' | 'EXPIRED' | 'OK'
-  >(getInitialFilter());
-  const medicineRef = useRef<HTMLDivElement | null>(null);
+  const selectTab = (id: Tab) => router.replace(`?tab=${id}`, { scroll: false });
+  const openStock = (view: StockView) => router.replace(`?tab=stock&view=${view}`, { scroll: false });
 
-
-  useEffect(() => {
-    if (globalStatusFilter !== 'ALL' && medicineRef.current) {
-      medicineRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  }, [globalStatusFilter]);
-
+  const readinessColour =
+    summary.readiness === null ? undefined : summary.readiness >= 80 ? 'var(--green)' : summary.readiness >= 50 ? 'var(--amber)' : 'var(--crimson)';
 
   return (
-    <main className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 selection:bg-zinc-500/10 relative overflow-hidden">
+    <main className={s.page}>
       <PageContainer>
-        {/* Page Title */}
-        <header className="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="flex flex-col items-start">
-            <PageTitle>Health</PageTitle>
-            <Description>Medical inventory and preparedness system</Description>
+        <header className={s.header}>
+          <div>
+            <h1 className={s.title}>Health</h1>
+            <p className={s.subtitle}>Have the medicines you need, nothing expired, and know what each one is for.</p>
+          </div>
+          <div className={s.readiness} aria-label="Readiness">
+            {summary.readiness === null ? (
+              <div>
+                <div className={s.readinessUnchecked}>Not checked yet</div>
+                <div className={s.readinessLabel}>Readiness appears after the first check</div>
+              </div>
+            ) : (
+              <div>
+                <div className={s.readinessValue} style={{ color: readinessColour }}>{summary.readiness}%</div>
+                <div className={s.readinessLabel}>ready, of {summary.checked} checked items</div>
+                {summary.unchecked > 0 && (
+                  <div className={s.readinessLabel}>{summary.unchecked} items not checked yet</div>
+                )}
+              </div>
+            )}
           </div>
         </header>
 
-        {/* Health Insights Panel */}
-        <div className="fade-in" style={{ animationDelay: '0.1s' }}>
-          <HealthInsightsPanel
-            activeFilter={globalStatusFilter}
-            onFilterChange={setGlobalStatusFilter}
-          />
-        </div>
+        <nav className={s.tabs} role="tablist" aria-label="Health sections">
+          {TABS.map(t => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={tab === t.id}
+              className={`${s.tab} ${tab === t.id ? s.tabActive : ''}`}
+              onClick={() => selectTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
 
-        {/* Medicine Inventory Section - Animated Entry */}
-        <div ref={medicineRef} className="fade-in mb-14" style={{ animationDelay: '0.2s' }}>
-          <MedicineInventorySection externalFilter={globalStatusFilter} />
-        </div>
-
-        <div className="fade-in mb-14" style={{ animationDelay: '1.2s' }}>
-          <TravelMedicalKitSection externalFilter={globalStatusFilter} />
-        </div>
-
-        <div className="fade-in mb-14" style={{ animationDelay: '1.4s' }}>
-          <FirstAidHomeSection externalFilter={globalStatusFilter} />
-        </div>
-
-        <div className="fade-in mb-14" style={{ animationDelay: '1.6s' }}>
-          <FirstAidMobileSection externalFilter={globalStatusFilter} />
-        </div>
-
-        <div className="fade-in mb-14" style={{ animationDelay: '1.8s' }}>
-          <SupplementSection externalFilter={globalStatusFilter} />
-        </div>
-
-        <div className="fade-in mb-14" style={{ animationDelay: '2.0s' }}>
-          <SupplementRoutineSection />
-        </div>
+        {tab === 'month' && <ThisMonthTab entries={entries} today={today} onOpenKit={openStock} />}
+        {tab === 'stock' && <StockTab entries={entries} today={today} view={stockView} onViewChange={openStock} />}
+        {tab === 'guide' && <GuideTab entries={entries} today={today} />}
       </PageContainer>
-
-      {/* Minimal background texture (optional, keeping it blank for ultimate minimalism) */}
     </main>
   );
 }
