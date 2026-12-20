@@ -6,6 +6,7 @@ import { SavingsTargets } from '@/components/finances/SavingsTargets';
 import { IncomeSection } from '@/components/finances/IncomeSection';
 import { ExpenseSection } from '@/components/finances/ExpenseSection';
 import { EmergencyFundSection } from '@/components/finances/EmergencyFundSection';
+import { BudgetSection } from '@/components/finances/BudgetSection';
 import { AssetsSection } from '@/components/finances/AssetsSection';
 import { LiabilitiesSection } from '@/components/finances/LiabilitiesSection';
 import { FinanceInsights } from '@/components/finances/FinanceInsights';
@@ -49,6 +50,11 @@ export default function FinancesPage() {
   {/* Expenses Section */}
   <div className="fade-in mb-14" style={{ animationDelay: '0.4s' }}>
   <ExpenseSection />
+  </div>
+
+  {/* Monthly Budget (used by the Money score) */}
+  <div className="fade-in mb-14" style={{ animationDelay: '0.45s' }}>
+  <BudgetSection />
   </div>
 
   {/* Emergency Fund Section */}

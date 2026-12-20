@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- scores read loosely-typed JSON from several stores */
 import { localDateStr } from './content-system';
 import { isCounted, isExpired, getStockState } from './health';
+import { scoreMoney, MoneyBudget } from './money-score';
 
 /**
  * Life Growth Index
@@ -32,6 +33,11 @@ export interface GrowthDataDependencies {
   books?: any[];
   bookGoal?: number;
   contacts?: any[];
+  /** finances_budget: { monthlyBudget, subscriptionCap } */
+  budget?: MoneyBudget | null;
+  emergencyFund?: any;
+  savingsGoals?: any[];
+  liabilities?: any[];
 }
 
 export type ScoreRange = '7D' | '1M' | '6M' | '1Y' | 'Custom';
@@ -134,22 +140,18 @@ export function scoreForPeriod(data: GrowthDataDependencies, p: Period): Categor
     }
   }
 
-  // 3. Money: savings rate (40% saved = 100) and share of spending on needs/investments.
-  const inc = (data.income || []).filter((r: any) => inPeriod(r.date, p)).reduce((s: number, r: any) => s + (Number(r.amount) || 0), 0);
-  const expRows = (data.expenses || []).filter((r: any) => inPeriod(r.date, p));
-  const exp = expRows.reduce((s: number, r: any) => s + (Number(r.amount) || 0), 0);
-  const needs = expRows.reduce((s: number, r: any) => {
-    if (Array.isArray(r.items) && r.items.length) {
-      return s + r.items.reduce((x: number, it: any) => x + (it.type === 'need' || it.type === 'investment' ? Number(it.totalPrice) || 0 : 0), 0);
-    }
-    return s + (r.type === 'need' || r.type === 'investment' ? Number(r.amount) || 0 : 0);
-  }, 0);
-  const savings = inc > 0 ? clamp(((inc - exp) / inc / 0.4) * 100) : null;
-  const needShare = exp > 0 ? clamp((needs / exp) * 100) : null;
-  const moneyScore = savings !== null && needShare !== null ? savings * 0.7 + needShare * 0.3 : savings ?? needShare;
-  const moneyDetail = inc > 0
-    ? `Saved ${Math.round(((inc - exp) / inc) * 100)}% of income${needShare !== null ? ` · ${Math.round(needShare)}% of spend on needs` : ''}`
-    : exp > 0 ? `No income logged · ${Math.round(needShare || 0)}% of spend on needs` : 'No income or expenses logged';
+  // 3. Money: budget adherence, needs/wants, logging, subscriptions, runway, goals;
+  // savings rate only when real income was logged. See src/lib/money-score.ts.
+  const money = scoreMoney({
+    expenses: data.expenses,
+    income: data.income,
+    budget: data.budget,
+    emergencyFund: data.emergencyFund,
+    savingsGoals: data.savingsGoals,
+    liabilities: data.liabilities,
+  }, p, today);
+  const moneyScore = money.score;
+  const moneyDetail = money.detail;
 
   // 4. Health: medicine/first-aid kits in date and not empty (today), plus health habits in the period.
   // Items nobody has checked yet are left out (see src/lib/health.ts).

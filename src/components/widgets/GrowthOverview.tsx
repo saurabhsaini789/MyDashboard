@@ -53,6 +53,11 @@ export function GrowthOverview() {
   const books = useStorageSubscription<any[]>(SYNC_KEYS.BOOKS_LIBRARY, EMPTY);
   const bookGoal = useStorageSubscription<number | string>(SYNC_KEYS.BOOKS_GOAL, 24);
   const contacts = useStorageSubscription<any[]>(SYNC_KEYS.CONTACTS, EMPTY);
+  // Money score inputs
+  const budget = useStorageSubscription<any>(SYNC_KEYS.FINANCES_BUDGET, null);
+  const emergencyFund = useStorageSubscription<any>(SYNC_KEYS.FINANCES_EMERGENCY_FUND, null);
+  const savingsGoals = useStorageSubscription<any[]>(SYNC_KEYS.FINANCES_SAVINGS_TARGETS, EMPTY);
+  const liabilities = useStorageSubscription<any[]>(SYNC_KEYS.FINANCES_LIABILITIES, EMPTY);
   // Inventory Subscriptions
   const med = useStorageSubscription<any[]>(SYNC_KEYS.HEALTH_MEDICINE, EMPTY);
   const travel = useStorageSubscription<any[]>(SYNC_KEYS.HEALTH_TRAVEL_KIT, EMPTY);
@@ -73,8 +78,12 @@ export function GrowthOverview() {
     books,
     bookGoal: Number(bookGoal) || 24,
     contacts,
+    budget,
+    emergencyFund,
+    savingsGoals,
+    liabilities,
     inventory: { med, travel, aidHome, supplements },
-  }), [habits, projects, income, expenses, channels, journals, books, bookGoal, contacts, med, travel, aidHome, supplements]);
+  }), [habits, projects, income, expenses, channels, journals, books, bookGoal, contacts, budget, emergencyFund, savingsGoals, liabilities, med, travel, aidHome, supplements]);
 
   const scores = useMemo(() => calculateCategoryScores(growthData, filter), [growthData, filter]);
   const overallScore = useMemo(() => getOverallGrowthScore(scores), [scores]);
