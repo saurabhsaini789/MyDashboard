@@ -25,6 +25,8 @@ export const SYNC_KEYS = {
  FINANCES_BUSINESS_STATS: 'finances_business_stats',
  FINANCES_GROCERY_PLAN: 'finances_grocery_plan',
  FINANCES_INVENTORY: 'finances_inventory',
+ // { monthlyBudget, subscriptionCap } in ₹, set on the Finances page. Used by the Money score.
+ FINANCES_BUDGET: 'finances_budget',
  
  // Wardrobe
  WARDROBE_INVENTORY: 'os_wardrobe',
