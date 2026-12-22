@@ -10,7 +10,7 @@ export default function ContactsPage() {
       <div className="mx-auto w-full max-w-7xl">
         <header className="mb-10 flex flex-col items-start">
           <PageTitle>Contacts</PageTitle>
-          <Description>Your personal CRM — leads, clients, family, and everyone in between.</Description>
+          <Description>Your freelance lead tracker — who to stay in touch with, and when.</Description>
         </header>
 
         <section className="w-full relative fade-in">

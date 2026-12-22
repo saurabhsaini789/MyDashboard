@@ -18,16 +18,39 @@ export type ContactStatus =
  | 'dormant'
  | 'n/a';
 
+export type ContactWarmth = 'hot' | 'warm' | 'cold';
+
+export type InteractionType =
+ | 'linkedin-message'
+ | 'linkedin-comment'
+ | 'email'
+ | 'call'
+ | 'meeting'
+ | 'other';
+
+export interface ContactInteraction {
+ id: string;
+ date: string; // YYYY-MM-DD
+ type: InteractionType;
+ note: string;
+}
+
 export interface Contact {
  id: string;
  name: string;
  category: ContactCategory;
  phone?: string;
  email?: string;
+ linkedinUrl?: string;
+ company?: string;
+ jobTitle?: string;
+ /** Shown as "Lead for" in the UI. */
  linkedProject?: string;
+ warmth?: ContactWarmth; // missing = 'warm'
  status: ContactStatus;
  lastContactDate?: string; // YYYY-MM-DD
  nextFollowUpDate?: string; // YYYY-MM-DD
+ interactions?: ContactInteraction[];
  notes?: string;
  createdAt: string; // ISO date string
 }
@@ -54,22 +77,24 @@ export const CONTACT_STATUSES: { value: ContactStatus; label: string }[] = [
  { value: 'n/a', label: 'N/A' },
 ];
 
+/** followUpDays: default gap between an interaction and the next follow-up. */
+export const CONTACT_WARMTHS: { value: ContactWarmth; label: string; followUpDays: number }[] = [
+ { value: 'hot', label: 'Hot', followUpDays: 14 },
+ { value: 'warm', label: 'Warm', followUpDays: 42 },
+ { value: 'cold', label: 'Cold', followUpDays: 90 },
+];
+
+export const INTERACTION_TYPES: { value: InteractionType; label: string }[] = [
+ { value: 'linkedin-message', label: 'LinkedIn message' },
+ { value: 'linkedin-comment', label: 'LinkedIn comment' },
+ { value: 'email', label: 'Email' },
+ { value: 'call', label: 'Call' },
+ { value: 'meeting', label: 'Meeting' },
+ { value: 'other', label: 'Other' },
+];
+
 export const CATEGORY_LABEL: Record<ContactCategory, string> =
  Object.fromEntries(CONTACT_CATEGORIES.map(c => [c.value, c.label])) as Record<ContactCategory, string>;
 
 export const STATUS_LABEL: Record<ContactStatus, string> =
  Object.fromEntries(CONTACT_STATUSES.map(s => [s.value, s.label])) as Record<ContactStatus, string>;
-
-/** Today's date, normalized to midnight, for follow-up due comparisons. */
-export const getToday = (): Date => {
- const d = new Date();
- d.setHours(0, 0, 0, 0);
- return d;
-};
-
-/** A contact is due for follow-up if nextFollowUpDate is today or in the past. */
-export const isFollowUpDue = (contact: Contact): boolean => {
- if (!contact.nextFollowUpDate) return false;
- const due = new Date(contact.nextFollowUpDate + 'T00:00:00');
- return due <= getToday();
-};

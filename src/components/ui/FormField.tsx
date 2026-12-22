@@ -16,8 +16,8 @@ export interface FormFieldProps {
  placeholder?: string;
  error?: string;
  disabled?: boolean;
- min?: number;
- max?: number;
+ min?: number | string;
+ max?: number | string;
  step?: number | string;
  // Custom render for overrides
  render?: (props: FormFieldProps) => React.ReactNode;
